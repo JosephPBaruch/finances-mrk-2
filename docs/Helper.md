@@ -3,8 +3,7 @@
 ## Connecting
 
 ```sh
-ASPNETCORE_ENVIRONMENT=Development \
-dotnet run --project src/FinanceApp.Api -- --urls http://localhost:5000
+./scripts/run-dev.sh
 ```
 
 Then go to: `http://localhost:5000/swagger`.

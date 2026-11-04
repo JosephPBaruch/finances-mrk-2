@@ -70,7 +70,11 @@ web_modules/
 # dotenv environment variable files
 .env
 .env.*
+dev.env
+production.env
 !.env.example
+!dev.env.example
+!production.env.example
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache

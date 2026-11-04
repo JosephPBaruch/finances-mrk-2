@@ -111,27 +111,22 @@ sqlite3 src/FinanceApp.Api/storage/finance.db \
 
 Restart the API on a trusted/local network and immediately complete the one-time setup screen again. Resetting these fields temporarily re-enables initial setup, so do not leave an internet-accessible instance running in that state. The admin email/display name can also be changed directly in the `Users` table. There is deliberately no API route for changing the password after initial setup.
 
-## Run and use Swagger
+## Run locally
+
+Copy the local-development template once and add your Plaid Sandbox credentials and encryption key:
 
 ```bash
-ASPNETCORE_ENVIRONMENT=Development \
-dotnet run --project src/FinanceApp.Api -- --urls http://localhost:5000
+cp dev.env.example dev.env
 ```
 
-Open the `/swagger` URL printed by ASP.NET Core (typically `http://localhost:5xxx/swagger`). Swagger is deliberately disabled outside Development.
-
-## Run the frontend locally
-
-With the API running on port 5000:
+Then start both the API and frontend from the repository root:
 
 ```bash
-cd src/FinanceApp.Web
-cp .env.example .env.local
-npm install
-npm run dev
+(cd src/FinanceApp.Web && npm install)
+./scripts/run-dev.sh
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api` to `VITE_API_PROXY_TARGET`. Set `VITE_PLAID_CONNECTION_MODE` to `link`, `sandbox`, or `both` to control the available bank-connection choices at build time.
+The application is at `http://localhost:5173`, the API is at `http://localhost:5000`, and Swagger is at `http://localhost:5000/swagger`. `run-dev.sh` loads `dev.env`, forces ASP.NET Core Development mode, and refuses to start unless Plaid is set to Sandbox.
 
 ### Complete Sandbox flow
 
@@ -218,28 +213,26 @@ The test suite requires no Plaid credentials and covers safe public-token exchan
 
 ## Docker
 
-Create an untracked `.env` file or export these variables in your shell:
+Docker is the production-only workflow. Copy the template, then enter your Plaid Production credentials, registered HTTPS redirect URI, and a stable encryption key:
 
-```text
-PLAID_CLIENT_ID=...
-PLAID_SECRET=...
-PLAID_ENVIRONMENT=sandbox
-PLAID_REDIRECT_URI=http://localhost:8080/transactions
-ENCRYPTION_KEY=BASE64_ENCODED_32_BYTE_KEY
+```bash
+cp production.env.example production.env
 ```
 
 Then run:
 
 ```bash
-docker compose up --build
+./scripts/docker-production.sh up --build
 ```
 
-The application is at `http://localhost:8080` and Swagger is at `http://localhost:8080/swagger`. The gateway is the only publicly exposed service; it routes `/` to the frontend and `/api/` to the backend. SQLite is stored in the named `finance-data` volume and survives container recreation. A short-lived Alpine init service assigns the volume directory to UID/GID `1654`, the built-in .NET image application user; the API itself never runs as root. Credentials and the encryption key are injected at runtime and are not copied into either image.
+The wrapper always loads `production.env` and refuses to run unless it selects Plaid Production. The Compose file forces ASP.NET Core Production mode and builds the frontend with Plaid Link only. The application defaults to `http://localhost:8080`; set `APP_PORT` in `production.env` to change the host port. Swagger is disabled in Production.
+
+The gateway is the only publicly exposed service; it routes `/` to the frontend and `/api/` to the backend. SQLite is stored in the named `finance-data` volume and survives container recreation. A short-lived Alpine init service assigns the volume directory to UID/GID `1654`, the built-in .NET image application user; the API itself never runs as root. Credentials and the encryption key are injected at runtime and are not copied into either image.
 
 To reset the Docker database (destructive):
 
 ```bash
-docker compose down -v
+./scripts/docker-production.sh down -v
 ```
 
 ## Plaid behavior and Phase 1 limitations
