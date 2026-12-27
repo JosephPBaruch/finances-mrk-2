@@ -5,6 +5,7 @@ services:
     command: ["sh", "-c", "chown -R 1654:1654 /data && chmod 770 /data"]
     volumes:
       - finance-data:/data
+    network_mode: none
     restart: "no"
 
   api:
@@ -23,6 +24,8 @@ services:
     depends_on:
       data-permissions:
         condition: service_completed_successfully
+    networks:
+      - app-internal
     restart: unless-stopped
 
   frontend:
@@ -34,18 +37,31 @@ services:
         VITE_PLAID_CONNECTION_MODE: link
     depends_on:
       - api
+    networks:
+      - app-internal
     restart: unless-stopped
 
   gateway:
     image: nginx:alpine
-    ports:
-      - "${APP_PORT:-8080}:80"
+    expose:
+      - "80"
     volumes:
       - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - frontend
       - api
+    networks:
+      app-internal:
+      npm-proxy:
+        aliases:
+          - finances-mrk-2-gateway
     restart: unless-stopped
 
 volumes:
   finance-data:
+
+networks:
+  app-internal:
+  npm-proxy:
+    external: true
+    name: ${NPM_NETWORK:-nginx-proxy-manager_default}

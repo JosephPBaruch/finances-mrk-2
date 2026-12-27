@@ -225,9 +225,34 @@ Then run:
 ./scripts/docker-production.sh up --build
 ```
 
-The wrapper always loads `production.env` and refuses to run unless it selects Plaid Production. The Compose file forces ASP.NET Core Production mode and builds the frontend with Plaid Link only. The application defaults to `http://localhost:8080`; set `APP_PORT` in `production.env` to change the host port. Swagger is disabled in Production.
+The wrapper always loads `production.env` and refuses to run unless it selects Plaid
+Production. The Compose file forces ASP.NET Core Production mode and builds the frontend
+with Plaid Link only. Swagger is disabled in Production.
 
-The gateway is the only publicly exposed service; it routes `/` to the frontend and `/api/` to the backend. SQLite is stored in the named `finance-data` volume and survives container recreation. A short-lived Alpine init service assigns the volume directory to UID/GID `1654`, the built-in .NET image application user; the API itself never runs as root. Credentials and the encryption key are injected at runtime and are not copied into either image.
+The deployment expects Nginx Proxy Manager to be running on an existing Docker network.
+Set `NPM_NETWORK` in `production.env` to that network's name. The template defaults to
+`nginx-proxy-manager_default`; find the actual name with:
+
+```bash
+docker network ls --format '{{.Name}}'
+```
+
+In Nginx Proxy Manager, create a Proxy Host with:
+
+- Forward Hostname / IP: `finances-mrk-2-gateway`
+- Forward Port: `80`
+- Scheme: `http`
+- Websockets Support: enabled
+- SSL: request or select a certificate and enable Force SSL
+
+Only the gateway joins the shared Proxy Manager network; it does not bind a host port.
+The frontend and API stay on an isolated application network. The gateway routes `/` to
+the frontend and `/api/` to the backend while preserving the original HTTPS scheme, and
+ASP.NET Core consumes that scheme before issuing its secure authentication cookie.
+SQLite is stored in the named `finance-data` volume and survives container recreation.
+A short-lived Alpine init service assigns the volume directory to UID/GID `1654`, the
+built-in .NET image application user; the API itself never runs as root. Credentials and
+the encryption key are injected at runtime and are not copied into either image.
 
 To reset the Docker database (destructive):
 

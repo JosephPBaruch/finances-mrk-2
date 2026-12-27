@@ -5,6 +5,7 @@ using FinanceApp.Api.Middleware;
 using FinanceApp.Api.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 
@@ -23,6 +24,16 @@ var builder = WebApplication.CreateBuilder(args);
 // supplies constructor arguments to controllers and services automatically.
 builder.Services.AddProblemDetails();
 builder.Services.AddHttpContextAccessor();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+    // The API is reachable only through the private Compose network, whose subnet can
+    // change whenever the project is recreated. Trust its gateway rather than pinning a
+    // transient container address; the API itself is never attached to the public proxy network.
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
@@ -115,6 +126,9 @@ var app = builder.Build();
 
 // Everything below configures the HTTP request pipeline. Requests pass through the
 // exception middleware first, then are routed to the matching controller action.
+// Restore the original client address and HTTPS scheme supplied by Nginx Proxy Manager
+// before authentication decides whether its cookie needs the Secure attribute.
+app.UseForwardedHeaders();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 // Turn framework-generated empty error responses (for example, unknown routes or methods)
 // into the same RFC 7807 Problem Details format used by controllers and exception handling.

@@ -17,7 +17,7 @@ if ! grep -Eq '^PLAID_ENVIRONMENT=production$' "${env_file}"; then
 fi
 
 # Ensure values already exported by the calling shell cannot override production.env.
-unset PLAID_CLIENT_ID PLAID_SECRET PLAID_ENVIRONMENT PLAID_REDIRECT_URI ENCRYPTION_KEY APP_PORT 2>/dev/null || true
+unset PLAID_CLIENT_ID PLAID_SECRET PLAID_ENVIRONMENT PLAID_REDIRECT_URI ENCRYPTION_KEY NPM_NETWORK 2>/dev/null || true
 
 exec docker compose \
   --project-directory "${project_dir}" \
