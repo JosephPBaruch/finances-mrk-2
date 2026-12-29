@@ -9,7 +9,7 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
     VITE_PLAID_CONNECTION_MODE=$VITE_PLAID_CONNECTION_MODE
 RUN npm run build
 
-FROM nginx:alpine AS final
+FROM nginx:alpine-slim AS final
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80

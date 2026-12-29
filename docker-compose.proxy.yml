@@ -1,0 +1,11 @@
+services:
+  gateway:
+    networks:
+      npm-proxy:
+        aliases:
+          - finances-mrk-2-gateway
+
+networks:
+  npm-proxy:
+    external: true
+    name: ${NPM_NETWORK:-nginx-proxy-manager_default}

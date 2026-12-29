@@ -2,6 +2,8 @@
 
 Full-stack personal finance and budgeting application. The ASP.NET Core API provides single-admin authentication, encrypted Plaid Item storage, Sandbox and Link onboarding, account retrieval, connection removal, cursor-based transaction synchronization, category/review metadata, and SQLite persistence. The React application adds grouped account/net-worth overviews, responsive summaries, confidence-aware transaction categorization, monthly goals, income planning, charts, and a five-bucket budget.
 
+**Using real bank accounts on your Mac?** Start with [Mac setup, Plaid access and daily commands](#run-persistently-on-a-macbook). The local development instructions below use Sandbox.
+
 ## Architecture
 
 The backend is split into straightforward layers:
@@ -57,7 +59,7 @@ Store development secrets outside source control:
 dotnet user-secrets --project src/FinanceApp.Api set "Plaid:ClientId" "YOUR_CLIENT_ID"
 dotnet user-secrets --project src/FinanceApp.Api set "Plaid:Secret" "YOUR_SANDBOX_SECRET"
 dotnet user-secrets --project src/FinanceApp.Api set "Plaid:Environment" "sandbox"
-# Required for production OAuth institutions; register this exact URI in Plaid Dashboard.
+# Optional Sandbox redirect for local development.
 dotnet user-secrets --project src/FinanceApp.Api set "Plaid:RedirectUri" "http://localhost:5173/transactions"
 dotnet user-secrets --project src/FinanceApp.Api set "Encryption:Key" "BASE64_KEY_FROM_OPENSSL"
 ```
@@ -211,54 +213,117 @@ npm run test:e2e
 
 The test suite requires no Plaid credentials and covers safe public-token exchange errors, connection/account persistence and removal, token encryption, initial and incremental sync, income categorization, pagination, added/modified/removed records, pending-to-posted replacement, user-metadata preservation, cursor persistence, rollback, mutation-during-pagination restart, and duplicate prevention.
 
-## Docker
+## Run persistently on a MacBook
 
-Docker is the production-only workflow. Copy the template, then enter your Plaid Production credentials, registered HTTPS redirect URI, and a stable encryption key:
+Start Docker Desktop and run the following commands from the repository root. Docker
+builds the API and web app. The Mac only needs Docker Desktop and the included zsh wrapper.
 
-```bash
-cp production.env.example production.env
-```
+### Get Plaid access for your own accounts
 
-Then run:
+1. Sign in to the [Plaid Dashboard](https://dashboard.plaid.com/) and verify your email. Check the team's current access before applying. If eligible, the [Trial plan](https://dashboard.plaid.com/trial-plan) supports real data and up to 10 Production Items over the life of the plan. Removing a connection does not restore a slot.
+2. If you see only paid plans, review Pay As You Go pricing before submitting. Select **Transactions** only. The app also reads cached balances through `/accounts/get`.
+3. Describe the actual use case, such as a private, single-user app that connects your own accounts through Plaid Link to categorize transactions and track spending. Complete Plaid's verification and agreements. For paid plans, check the Dashboard for any registration steps required by your banks.
+4. Once approved, open **API Keys** and copy the team's client ID and **Production** secret into the file below.
 
-```bash
-./scripts/docker-production.sh up --build
-```
+Under [Plaid's per-Item subscription pricing](https://plaid.com/docs/account/billing/), one bank login can cover multiple accounts. At a quoted rate of $0.30 per Item per month, three billable Items cost $0.90 per month for Transactions. Check your team's rate. Stopping Docker or deleting local files leaves the subscription active. Removing a connection in this app calls Plaid's `/item/remove` and **deletes its local accounts and transactions**.
 
-The wrapper always loads `production.env` and refuses to run unless it selects Plaid
-Production. The Compose file forces ASP.NET Core Production mode and builds the frontend
-with Plaid Link only. Swagger is disabled in Production.
+### Set up production.env once
 
-The deployment expects Nginx Proxy Manager to be running on an existing Docker network.
-Set `NPM_NETWORK` in `production.env` to that network's name. The template defaults to
-`nginx-proxy-manager_default`; find the actual name with:
+If you already have a Docker named volume, [migrate it before the first launch](#migrating-an-existing-docker-volume). For a new installation, run:
 
 ```bash
-docker network ls --format '{{.Name}}'
+./scripts/docker-production.sh init
+open -e "$HOME/Library/Application Support/FinanceApp/production.env"
 ```
 
-In Nginx Proxy Manager, create a Proxy Host with:
+The wrapper copies an existing repository-root `production.env` if present, otherwise it uses [production.env.example](production.env.example). If initialization reports that the file exists, open that file directly. The default locations are:
 
-- Forward Hostname / IP: `finances-mrk-2-gateway`
-- Forward Port: `80`
-- Scheme: `http`
-- Websockets Support: enabled
-- SSL: request or select a certificate and enable Force SSL
+- `~/Library/Application Support/FinanceApp/production.env` for credentials and the encryption key
+- `~/Library/Application Support/FinanceApp/data/` for SQLite and ASP.NET cookie-protection keys
 
-Only the gateway joins the shared Proxy Manager network; it does not bind a host port.
-The frontend and API stay on an isolated application network. The gateway routes `/` to
-the frontend and `/api/` to the backend while preserving the original HTTPS scheme, and
-ASP.NET Core consumes that scheme before issuing its secure authentication cookie.
-SQLite is stored in the named `finance-data` volume and survives container recreation.
-A short-lived Alpine init service assigns the volume directory to UID/GID `1654`, the
-built-in .NET image application user; the API itself never runs as root. Credentials and
-the encryption key are injected at runtime and are not copied into either image.
+For a fresh install, run `openssl rand -base64 32` once in Terminal and paste the result into `ENCRYPTION_KEY`. **For an existing database, reuse its original key.** Replace the three placeholders below with your values. Save as plain text, one assignment per line, with no spaces around `=`. The wrapper loads the file as zsh code, so use only trusted settings.
 
-To reset the Docker database (destructive):
+```dotenv
+PLAID_CLIENT_ID=YOUR_PLAID_CLIENT_ID
+PLAID_SECRET=YOUR_PRODUCTION_SECRET
+PLAID_ENVIRONMENT=production
+PLAID_REDIRECT_URI=
+ENCRYPTION_KEY=YOUR_BASE64_KEY
+FINANCE_BIND_ADDRESS=127.0.0.1
+FINANCE_PORT=8080
+FINANCE_DATA_DIR=
+USE_NPM_PROXY=false
+NPM_NETWORK=nginx-proxy-manager_default
+```
+
+Leave the redirect blank for [desktop Plaid Link](https://plaid.com/docs/link/oauth/) and allow sign-in pop-ups. The default browser connection uses HTTP on your Mac's loopback interface. The API uses HTTPS to contact Plaid. The encryption key protects saved Plaid access tokens in SQLite. Treat the database itself as sensitive because transaction records are readable. Keep the bind address on loopback for personal use.
+
+### Start and connect a bank
+
+If you're upgrading a running installation with the old `frontend` service, stop it with
+`./scripts/docker-production.sh down` from the old checkout before switching versions.
+If you already switched, use `./scripts/docker-production.sh up -d --build --remove-orphans`
+once after checking that the old frontend is the only obsolete service in this Compose project.
+The gateway now serves the React files and forwards API requests.
+
+For a fresh install, run:
 
 ```bash
-./scripts/docker-production.sh down -v
+./scripts/docker-production.sh up -d --build
 ```
+
+Open [localhost:8080](http://localhost:8080), set the initial admin password (at least 12 characters), and select **Connect a bank**. Complete the bank's sign-in and consent screens. If history is still being prepared, wait a few minutes and use **Sync all**. Use that same button to catch up after downtime.
+
+### Daily commands
+
+| Task | Run from the project folder |
+| --- | --- |
+| Stop for the day | `./scripts/docker-production.sh stop` |
+| Resume after stopping | `./scripts/docker-production.sh start` |
+| Restart existing containers | `./scripts/docker-production.sh restart` |
+| Apply edits to production.env or bring the app back after down | `./scripts/docker-production.sh up -d` |
+| Rebuild after code changes | `./scripts/docker-production.sh up -d --build` |
+| Check services | `./scripts/docker-production.sh ps -a` |
+| Follow logs (Ctrl+C exits the log view) | `./scripts/docker-production.sh logs --tail=50 -f api gateway` |
+| Remove this deployment's containers and network | `./scripts/docker-production.sh down` |
+
+In `ps -a`, expect `gateway` and `api` to be running. The one-time `data-permissions` container should exit with code 0.
+
+Stops, restarts, rebuilds and `down` preserve the host data directory. Keep the same directory and encryption key to reuse your Plaid connections. If the app unexpectedly asks for first-time setup, check the data path and old volume before linking again. If a bank revokes access, it may require fresh authorization. Budget goals and income overrides live in your browser, so use the same browser profile and URL.
+
+The wrapper refuses relative data paths, non-Production Plaid mode, and missing encryption
+keys. You can override the default locations with `FINANCE_APP_HOME` or `FINANCE_ENV_FILE`.
+Set `FINANCE_DATA_DIR` in the environment file only when the database needs to live in a
+different absolute host directory.
+
+### Optional HTTPS reverse proxy
+
+If you supply a Production redirect URI, register the exact HTTPS URL with Plaid.
+If Nginx Proxy Manager serves that URI, set `USE_NPM_PROXY=true` and `NPM_NETWORK` in the persistent
+`production.env`. The gateway then also joins that external network with hostname
+`finances-mrk-2-gateway` on port `80`; the localhost port remains available for diagnostics.
+The API stays on the private application network.
+
+See [Production backup and recovery](docs/ProductionBackupAndRecovery.md) before upgrading
+the Mac or moving the installation. Back up the data directory with the API stopped and
+save the original encryption key separately. Record browser-local budgets and income
+overrides separately if moving browser profiles.
+
+### Migrating an existing Docker volume
+
+If an earlier version already has Plaid connections in its `finance-data` named volume,
+stop the old API before copying SQLite. Run `init` only if the Mac configuration is missing.
+Confirm the original encryption key is in the persistent file before starting the new deployment:
+
+```bash
+./scripts/docker-production.sh init
+docker volume ls --filter label=com.docker.compose.volume=finance-data
+./scripts/docker-production.sh migrate-volume EXISTING_VOLUME_NAME
+```
+
+The migration refuses a non-empty destination and leaves the old Docker volume unchanged.
+Use the same `ENCRYPTION_KEY` from the old `production.env`; the copied access tokens cannot
+be decrypted with a new key.
 
 ## Plaid behavior and Phase 1 limitations
 

@@ -5,6 +5,7 @@ using FinanceApp.Api.Middleware;
 using FinanceApp.Api.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
@@ -18,6 +19,16 @@ using Microsoft.OpenApi;
 // local development) user secrets. It also creates the dependency-injection service
 // collection exposed by builder.Services.
 var builder = WebApplication.CreateBuilder(args);
+
+// Persist cookie-protection keys with the database. Without this, every container
+// replacement invalidates all existing admin sessions even when SQLite survives.
+var dataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"]
+    ?? throw new InvalidOperationException("DataProtection:KeysPath is required.");
+var dataProtectionKeysDirectory = new DirectoryInfo(Path.GetFullPath(dataProtectionKeysPath));
+Directory.CreateDirectory(dataProtectionKeysDirectory.FullName);
+builder.Services.AddDataProtection()
+    .SetApplicationName("FinanceApp")
+    .PersistKeysToFileSystem(dataProtectionKeysDirectory);
 
 // builder.Services is a list of instructions for creating application dependencies.
 // Calling Build() later turns these registrations into the service provider that

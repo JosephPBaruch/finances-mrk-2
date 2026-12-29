@@ -4,7 +4,9 @@ services:
     user: root
     command: ["sh", "-c", "chown -R 1654:1654 /data && chmod 770 /data"]
     volumes:
-      - finance-data:/data
+      - type: bind
+        source: ${FINANCE_DATA_DIR:?Set FINANCE_DATA_DIR to a persistent host directory}
+        target: /data
     network_mode: none
     restart: "no"
 
@@ -17,10 +19,12 @@ services:
       Plaid__ClientId: ${PLAID_CLIENT_ID:?Set PLAID_CLIENT_ID in production.env}
       Plaid__Secret: ${PLAID_SECRET:?Set PLAID_SECRET in production.env}
       Plaid__Environment: ${PLAID_ENVIRONMENT:?Set PLAID_ENVIRONMENT=production in production.env}
-      Plaid__RedirectUri: ${PLAID_REDIRECT_URI:?Set the registered HTTPS PLAID_REDIRECT_URI in production.env}
+      Plaid__RedirectUri: "${PLAID_REDIRECT_URI:-}"
       Encryption__Key: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY to a Base64-encoded 32-byte key}
     volumes:
-      - finance-data:/data
+      - type: bind
+        source: ${FINANCE_DATA_DIR:?Set FINANCE_DATA_DIR to a persistent host directory}
+        target: /data
     depends_on:
       data-permissions:
         condition: service_completed_successfully
@@ -28,7 +32,7 @@ services:
       - app-internal
     restart: unless-stopped
 
-  frontend:
+  gateway:
     build:
       context: ./src/FinanceApp.Web
       dockerfile: Dockerfile
@@ -37,31 +41,13 @@ services:
         VITE_PLAID_CONNECTION_MODE: link
     depends_on:
       - api
+    ports:
+      - "${FINANCE_BIND_ADDRESS:-127.0.0.1}:${FINANCE_PORT:-8080}:80"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     networks:
       - app-internal
     restart: unless-stopped
 
-  gateway:
-    image: nginx:alpine
-    expose:
-      - "80"
-    volumes:
-      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-    depends_on:
-      - frontend
-      - api
-    networks:
-      app-internal:
-      npm-proxy:
-        aliases:
-          - finances-mrk-2-gateway
-    restart: unless-stopped
-
-volumes:
-  finance-data:
-
 networks:
   app-internal:
-  npm-proxy:
-    external: true
-    name: ${NPM_NETWORK:-nginx-proxy-manager_default}

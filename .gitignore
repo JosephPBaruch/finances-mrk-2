@@ -163,6 +163,7 @@ vite.config.ts.timestamp-*
 !.vscode/settings.json
 .DS_Store
 src/FinanceApp.Api/storage/
+.finance-data/
 *.db
 *.db-shm
 *.db-wal
