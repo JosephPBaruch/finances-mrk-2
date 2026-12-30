@@ -16,6 +16,13 @@ public sealed class PlaidService(HttpClient httpClient, IOptions<PlaidOptions> o
 
     private readonly PlaidOptions _options = options.Value;
 
+    // Plaid fixes the history window when Transactions is first initialized.
+    private static object TransactionHistory()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        return new { days_requested = today.DayNumber - today.AddMonths(-6).DayNumber };
+    }
+
     public async Task<PlaidLinkTokenResult> CreateLinkTokenAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         EnsureConfigured();
@@ -29,6 +36,7 @@ public sealed class PlaidService(HttpClient httpClient, IOptions<PlaidOptions> o
             ["country_codes"] = _options.CountryCodes,
             ["language"] = "en"
         };
+        if (_options.Products.Contains("transactions")) request["transactions"] = TransactionHistory();
         if (!string.IsNullOrWhiteSpace(_options.RedirectUri)) request["redirect_uri"] = _options.RedirectUri;
 
         var response = await PostAsync<LinkTokenResponse>("link/token/create", request, cancellationToken);
@@ -59,7 +67,8 @@ public sealed class PlaidService(HttpClient httpClient, IOptions<PlaidOptions> o
             client_id = _options.ClientId,
             secret = _options.Secret,
             institution_id = institutionId,
-            initial_products = _options.Products
+            initial_products = _options.Products,
+            options = new { transactions = TransactionHistory() }
         }, cancellationToken);
         return response.PublicToken;
     }
@@ -85,6 +94,7 @@ public sealed class PlaidService(HttpClient httpClient, IOptions<PlaidOptions> o
             ["count"] = 500
         };
         if (cursor is not null) body["cursor"] = cursor;
+        else if (!_options.Products.Contains("transactions")) body["options"] = TransactionHistory();
 
         var response = await PostAsync<TransactionsSyncResponse>("transactions/sync", body, cancellationToken);
         static PlaidTransaction Map(TransactionData x) => new(

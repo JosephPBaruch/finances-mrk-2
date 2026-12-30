@@ -20,8 +20,7 @@ using Microsoft.OpenApi;
 // collection exposed by builder.Services.
 var builder = WebApplication.CreateBuilder(args);
 
-// Persist cookie-protection keys with the database. Without this, every container
-// replacement invalidates all existing admin sessions even when SQLite survives.
+// Keep application data protection separate from the process-local authentication keys.
 var dataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"]
     ?? throw new InvalidOperationException("DataProtection:KeysPath is required.");
 var dataProtectionKeysDirectory = new DirectoryInfo(Path.GetFullPath(dataProtectionKeysPath));
@@ -53,7 +52,13 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.SameSite = SameSiteMode.Strict;
         options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         options.SlidingExpiration = true;
-        options.ExpireTimeSpan = TimeSpan.FromDays(14);
+        options.ExpireTimeSpan = TimeSpan.FromMinutes(10);
+        options.DataProtectionProvider = new EphemeralDataProtectionProvider();
+        options.Events.OnCheckSlidingExpiration = context =>
+        {
+            if (context.Request.Path == "/api/auth/activity") context.ShouldRenew = true;
+            return Task.CompletedTask;
+        };
         options.Events.OnRedirectToLogin = context =>
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -116,6 +121,7 @@ builder.Services.AddSingleton<IPasswordHashingService, Pbkdf2PasswordHashingServ
 builder.Services.AddScoped<ICurrentUserService, AuthenticatedCurrentUserService>();
 builder.Services.AddScoped<IBankConnectionService, BankConnectionService>();
 builder.Services.AddScoped<ITransactionSyncService, TransactionSyncService>();
+builder.Services.AddHostedService<TransactionSyncWorker>();
 
 // Register services that generate the OpenAPI document and Swagger UI.
 builder.Services.AddEndpointsApiExplorer();

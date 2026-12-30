@@ -112,7 +112,7 @@ export function ConnectBankDialog({ open, onClose }: { open: boolean; onClose: (
       <DialogContent>
         <Stack spacing={2}>
           <Typography color="text.secondary">
-            Plaid securely handles institution sign-in. Finances receives an access token and never sees your bank password.
+            Plaid handles sign-in. We request six months of available transactions and check for new ones hourly while the app is running.
           </Typography>
           {error && <Alert severity="error">{error}</Alert>}
           {(connectionMode === "link" || connectionMode === "both") && (

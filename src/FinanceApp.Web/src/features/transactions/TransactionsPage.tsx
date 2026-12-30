@@ -181,7 +181,9 @@ export default function TransactionsPage() {
     try {
       const result = await bankingApi.syncAll();
       const added = result.results.reduce((total, item) => total + (item.statistics?.added ?? 0), 0);
-      notify(added > 0 ? `${added} new transactions synced.` : "Everything is up to date.", "success");
+      const failed = result.results.filter((item) => !item.succeeded).length;
+      if (failed) notify(`${failed} bank connection(s) failed to sync. ${added} transactions added.`, "warning");
+      else notify(added > 0 ? `${added} new transactions synced.` : "Everything is up to date.", "success");
       await refresh();
     } catch (requestError) {
       notify(requestError instanceof Error ? requestError.message : "Unable to synchronize transactions.", "error");
@@ -225,7 +227,7 @@ export default function TransactionsPage() {
           pageSizeOptions={[10, 25, 50, 100]}
           disableRowSelectionOnClick
           getRowClassName={({ row }) => needsCategoryReview(row) ? "transactions__row--attention" : ""}
-          sx={{ border: 0, minHeight: 570 }}
+          sx={{ border: 0, minHeight: 0 }}
         />
       </Paper>
     </div>

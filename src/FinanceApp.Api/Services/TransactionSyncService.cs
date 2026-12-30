@@ -38,6 +38,11 @@ public sealed class TransactionSyncService(
         await using var databaseTransaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         try
         {
+            // Another sync may have advanced the cursor while we fetched pages.
+            if (!await dbContext.BankConnections.AnyAsync(x => x.Id == connectionId &&
+                x.TransactionsCursor == originalCursor, cancellationToken))
+                throw new SyncFailedException("The bank connection changed during synchronization. Please retry.");
+
             var now = DateTimeOffset.UtcNow;
             var accountsByPlaidId = connection.Accounts.ToDictionary(x => x.PlaidAccountId, StringComparer.Ordinal);
             var allTransactions = connection.Accounts.SelectMany(x => x.Transactions).ToList();

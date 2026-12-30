@@ -28,5 +28,7 @@
     "**/playwright-report": true,
     "**/test-results": true
   },
+  "eslint.workingDirectories": ["./src/FinanceApp.Web"],
+  "typescript.tsdk": "src/FinanceApp.Web/node_modules/typescript/lib",
   "dotnet.server.useOmnisharp": false
 }

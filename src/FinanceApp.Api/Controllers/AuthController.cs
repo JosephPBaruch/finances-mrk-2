@@ -58,6 +58,10 @@ public sealed class AuthController(FinanceDbContext dbContext, IPasswordHashingS
     }
 
     [Authorize]
+    [HttpPost("activity")]
+    public IActionResult Activity() => NoContent();
+
+    [Authorize]
     [HttpPost("logout")]
     public async Task<IActionResult> Logout()
     {
@@ -78,11 +82,6 @@ public sealed class AuthController(FinanceDbContext dbContext, IPasswordHashingS
             new Claim(ClaimTypes.Role, "Admin")
         };
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
-        return HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, new AuthenticationProperties
-        {
-            IsPersistent = true,
-            ExpiresUtc = DateTimeOffset.UtcNow.AddDays(14),
-            AllowRefresh = true
-        });
+        return HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
     }
 }

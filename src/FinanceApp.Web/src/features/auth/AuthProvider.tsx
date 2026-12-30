@@ -31,16 +31,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("finance:unauthorized", handleUnauthorized);
   }, [refreshStatus]);
 
+  const lock = useCallback(() => {
+    setStatus((current) => current ? { ...current, isAuthenticated: false } : current);
+  }, []);
+
+  const logout = useCallback(async () => {
+    lock();
+    localStorage.removeItem("financeLastActivity");
+    await authApi.logout().catch(() => undefined);
+  }, [lock]);
+
+  useEffect(() => {
+    if (!status?.isAuthenticated) return;
+    const idleMs = 10 * 60_000;
+    const key = "financeLastActivity";
+    let last = Date.now();
+    let nextRenewal = last + 30_000;
+    let timer: number;
+    localStorage.setItem(key, String(last));
+
+    const check = () => {
+      window.clearTimeout(timer);
+      last = Math.max(last, Number(localStorage.getItem(key)) || 0);
+      const remaining = idleMs - (Date.now() - last);
+      if (remaining <= 0) void logout();
+      else timer = window.setTimeout(check, remaining);
+    };
+    const activity = () => {
+      const now = Date.now();
+      if (now - last >= idleMs) return check();
+      if (now - last < 1000) return;
+      last = now;
+      localStorage.setItem(key, String(now));
+      if (now >= nextRenewal) {
+        nextRenewal = now + 30_000;
+        void authApi.activity().catch(() => undefined);
+      }
+    };
+    const syncTabs = (event: StorageEvent) => {
+      if (event.key !== key) return;
+      if (event.newValue === null) lock();
+      else last = Number(event.newValue);
+    };
+    const events = ["keydown", "pointerdown", "pointermove", "wheel", "touchmove"];
+    check();
+    events.forEach((name) => window.addEventListener(name, activity, { passive: true }));
+    window.addEventListener("storage", syncTabs);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((name) => window.removeEventListener(name, activity));
+      window.removeEventListener("storage", syncTabs);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [status?.isAuthenticated, lock, logout]);
+
   const value = useMemo<AuthContextValue>(() => ({
     status,
     loading,
     setup: async (password) => setStatus(await authApi.setup(password)),
     login: async (password) => setStatus(await authApi.login(password)),
-    logout: async () => {
-      await authApi.logout();
-      setStatus((current) => current ? { ...current, isAuthenticated: false } : current);
-    },
-  }), [loading, status]);
+    logout,
+  }), [loading, status, logout]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

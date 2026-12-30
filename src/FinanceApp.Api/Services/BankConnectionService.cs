@@ -56,7 +56,7 @@ public sealed class BankConnectionService(
         catch (Exception exception) when (exception is PlaidApiException or SyncFailedException)
         {
             // Plaid can take time to prepare initial Transactions data. The connection and accounts
-            // remain usable, and a later manual sync will resume from the unchanged cursor.
+            // remain usable, and a later sync will resume from the unchanged cursor.
             logger.LogWarning(exception, "Initial transaction sync is not yet available for connection {ConnectionId}", connection.Id);
         }
 

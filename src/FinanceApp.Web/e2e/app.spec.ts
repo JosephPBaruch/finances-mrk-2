@@ -134,3 +134,35 @@ test("legacy API transaction identifiers render with independent resolution", as
   }
   expect(pageErrors).toEqual([]);
 });
+
+test("transactions scroll inside the grid and keep pagination in view", async ({ page }) => {
+  const items = Array.from({ length: 50 }, (_, i) => ({
+    transactionId: String(i), accountId: "account", name: "Purchase", amount: 12, date: "2026-10-12",
+  }));
+  await page.route("**/api/transactions**", (route) => route.fulfill({
+    json: { items, page: 1, pageSize: 200, totalCount: items.length, totalPages: 1 },
+  }));
+  await page.goto("/transactions");
+  await expect(page.getByText("Purchase").first()).toBeVisible();
+  const footer = page.locator(".MuiDataGrid-footerContainer");
+  await expect(footer).toBeVisible();
+  expect(await footer.evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true);
+  const scroller = page.locator(".MuiDataGrid-virtualScroller");
+  expect(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight && el.scrollWidth > el.clientWidth)).toBe(true);
+});
+
+test("activity delays automatic sign-out until ten idle minutes", async ({ page }) => {
+  await page.clock.install();
+  await page.route("**/api/auth/activity", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/auth/logout", (route) => route.fulfill({ status: 204 }));
+  await page.goto("/transactions");
+  const search = page.getByLabel("Search");
+  await expect(search).toBeVisible();
+  await page.clock.fastForward("09:00");
+  await search.press("a");
+  await page.clock.fastForward("09:00");
+  await expect(search).toBeVisible();
+  await page.clock.fastForward("01:01");
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+});

@@ -102,7 +102,7 @@ The initial migration seeds `developer@financeapp.local`; the authentication mig
 
 ## Single-admin authentication
 
-The application intentionally has no registration or password-change endpoint. On the first visit, the seeded admin sets a password of at least 12 characters. The API stores only a salted PBKDF2-SHA256 hash and starts a 14-day, HTTP-only, same-site cookie session.
+The application intentionally has no registration or password-change endpoint. On the first visit, the seeded admin sets a password of at least 12 characters. The API stores only a salted PBKDF2-SHA256 hash and starts an HTTP-only, same-site browser session. Sign-in expires after 10 minutes of inactivity or an API restart. Closing a tab alone does not sign you out.
 
 To authorize a password reset, update the database directly while the API is stopped:
 
@@ -272,7 +272,7 @@ For a fresh install, run:
 ./scripts/docker-production.sh up -d --build
 ```
 
-Open [localhost:8080](http://localhost:8080), set the initial admin password (at least 12 characters), and select **Connect a bank**. Complete the bank's sign-in and consent screens. If history is still being prepared, wait a few minutes and use **Sync all**. Use that same button to catch up after downtime.
+Open [localhost:8080](http://localhost:8080), set the initial admin password (at least 12 characters), and select **Connect a bank**. Complete the bank's sign-in and consent screens. New links request six calendar months of history, subject to bank availability. The API checks again after 5–10 minutes and then hourly while running. **Sync all** also works on demand. Older transactions stay in the database as time passes.
 
 ### Daily commands
 
@@ -327,13 +327,13 @@ be decrypted with a new key.
 
 ## Plaid behavior and Phase 1 limitations
 
-- Plaid can return no transactions on the first `/transactions/sync` call while it prepares history. This API makes the first call during connection creation and supports later manual syncs. Plaid recommends `SYNC_UPDATES_AVAILABLE` webhooks for production automation; webhook/background processing is intentionally deferred. See [Plaid's sync migration guidance](https://plaid.com/docs/transactions/sync-migration/).
+- [Plaid sets the history limit at initialization](https://plaid.com/docs/api/products/transactions/). Existing connections keep receiving new updates. Increasing their initial history requires removing and linking again. **Back up first.** Disconnecting deletes local transactions, including notes and corrections, and revokes access. Linking again cannot guarantee that every old record will return.
 - Pagination restarts from the saved/original cursor on `TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION`, and local changes are saved only after all pages arrive. See the [Transactions API](https://plaid.com/docs/api/products/transactions/).
 - `refresh-accounts` uses free `/accounts/get`, whose balances are cached as of Plaid's last Item update. Real-time `/accounts/balance/get` may have separate product access and usage billing, so Phase 1 does not call it. See the [Accounts API](https://plaid.com/docs/api/accounts/).
 - `ins_109508` is a Sandbox-only test institution and does not imply that a similarly named production institution will work. See [Plaid Sandbox institutions](https://plaid.com/docs/sandbox/institutions/).
 - Transaction amounts preserve Plaid's sign convention. The API does not infer income from sign.
 - `DELETE /api/connections/{id}` calls Plaid `/item/remove`, which invalidates the access token and ends applicable subscription billing, then permanently deletes that connection's local accounts and transactions. Some OAuth institutions may still display the old permission in their own permission manager.
-- No webhook endpoint, automatic scheduler, key rotation, or production re-authentication Link flow is included yet.
+- Hourly polling runs in the API. Webhooks, key rotation and production re-authentication through Link are not implemented.
 
 ## Frontend and future clients
 
